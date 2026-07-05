@@ -1,0 +1,51 @@
+# Every claim gemvthreads makes, each tied to the artifact that proves it.
+# Verify integrity with ./scripts/gate.sh; reproduce with ./reproduce.sh.
+
+[project]
+name = "gemvthreads"
+summary = "How the fused Q4_0 matrix-vector product scales with CPU thread count. It scales near-linearly (about 88% efficiency at 8 threads) and is compute-bound, not memory-bandwidth-bound: even at full thread count the implied bandwidth is ~33 GB/s, a seventh of the machine's ~216 GB/s ceiling, and cache-resident and memory-resident weights scale identically. The same GEMV that is memory-bound on the GPU is compute-bound on the CPU - the roofline bound depends on the processor's compute-to-bandwidth ratio."
+language = "C++ (ARM NEON) with Python analysis"
+license = "MIT"
+oracles = "throughput is monotonic-clock GFLOP/s; the threaded GEMV is tested equal to the single-threaded one (row-partitioning changes no row's result). Implied bandwidth is weight bytes times reps over time; the ceiling is the sibling roofline study's measured STREAM triad. verify.py recomputes the scaling and the comparison with its own median. No LLM judge."
+
+[[claim]]
+id = "pre-registered-prediction"
+statement = "Three predictions - near-linear thread scaling, compute-bound (implied bandwidth well below the ceiling), and identical cache-vs-memory scaling - were committed to git in PREREG.md before the benchmark, and all three held. PREREG.md is not edited after the results."
+evidence = "PREREG.md (committed before results); README; bench_results/frontier.md."
+status = "verified"
+
+[[claim]]
+id = "scales-near-linearly"
+statement = "The GEMV scales about 6.9x on 8 threads (88% parallel efficiency) and 9.8x at the machine's full width (70%), so it uses the whole processor well rather than flatlining against a shared bottleneck."
+evidence = "bench_results/frontier.md efficiency column; tools/verify.py asserts the 8-thread speedup exceeds 4x for both cases."
+status = "verified"
+
+[[claim]]
+id = "compute-bound-not-memory-bound"
+statement = "Even at full thread count the implied memory bandwidth reaches only ~33 GB/s - about 15% of the machine's ~216 GB/s ceiling - so the per-core NEON dequant-and-multiply throughput (~12 GFLOP/s) is the limit, not memory."
+evidence = "bench_results/frontier.md implied-GB/s and %-of-peak columns; tools/verify.py asserts the full-thread implied bandwidth is under 40% of the ceiling."
+status = "verified"
+
+[[claim]]
+id = "cache-and-memory-scale-identically"
+statement = "The decisive test: the cache-resident and a 130 MB memory-resident matrix scale identically (9.8x each at full width). A memory-bound kernel would scale worse once the weights no longer fit in cache and must stream from RAM; this one does not, so memory is not the bottleneck."
+evidence = "bench_results/frontier.md side-by-side cases; tools/verify.py asserts the two full-thread speedups agree within 15%."
+status = "verified"
+
+[[claim]]
+id = "roofline-bound-is-processor-dependent"
+statement = "The same quantized GEMV that the roofline study found memory-bandwidth-bound on the GPU (whose compute is fast enough to saturate memory) is compute-bound on the CPU (whose NEON dequant-plus-FMA is the bottleneck). A roofline's bound is a property of the processor's compute-to-bandwidth ratio, not of the operation alone."
+evidence = "README one-line finding; the sibling roofline study's GPU memory-bound decode versus this CPU compute-bound scaling."
+status = "verified"
+
+[[claim]]
+id = "no-overclaim"
+statement = "One ISA (ARM NEON on Apple silicon), one compiler, Q4_0, f32 activations, up to hardware concurrency, row-partitioned threading. Absolute GFLOP/s and any higher-thread crossover to memory-bound are machine-specific; the finding is compute-boundedness over the tested range, evidenced by identical cache/memory scaling. The adversarial review is in REVIEW.md."
+evidence = "README limitations + falsifiers; REVIEW.md."
+status = "verified"
+
+[[claim]]
+id = "clean-build"
+statement = "The C++ builds with -Wall -Wextra -Werror and zero warnings, the threaded-equals-single-threaded test passes (including a tail not dividing evenly), the analysis is ruff-clean and mypy --strict clean, sources are pure ASCII, the independent verify passes, and no private operating-environment details are present."
+evidence = "scripts/gate.sh."
+status = "verified"
